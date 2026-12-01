@@ -9,7 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
+	"tailscale.com/tstest"
 )
 
 func TestSSHKeyGen(t *testing.T) {
@@ -48,5 +52,46 @@ func TestSSHKeyGen(t *testing.T) {
 	}
 	if !reflect.DeepEqual(keys, keys2) {
 		t.Errorf("got different keys on second call")
+	}
+}
+
+// TestHostKeysStableWhenSystemKeysAppear tests that the host keys don't change
+// when OpenSSH creates its host keys after tailssh has already loaded its own.
+// Peers only learn this node's keys from Hostinfo, so switching keys mid-run
+// broke "tailscale ssh" to the node for everyone.
+func TestHostKeysStableWhenSystemKeysAppear(t *testing.T) {
+	sysDir := t.TempDir()
+	tstest.Replace(t, &testHookSystemHostKeyFile, func(typ string) string {
+		return filepath.Join(sysDir, "ssh_host_"+typ+"_key")
+	})
+
+	varRoot := t.TempDir()
+	advertised, err := getHostKeyPublicStrings(varRoot, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate OpenSSH generating its own keys while tailscaled runs.
+	if _, err := getTailscaleHostKeys(sysDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range keyTypes {
+		if err := os.Rename(
+			filepath.Join(sysDir, "ssh", "ssh_host_"+typ+"_key"),
+			filepath.Join(sysDir, "ssh_host_"+typ+"_key")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	served, err := getHostKeys(varRoot, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var servedStrs []string
+	for _, k := range served {
+		servedStrs = append(servedStrs, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k.PublicKey()))))
+	}
+	if !reflect.DeepEqual(servedStrs, advertised) {
+		t.Errorf("served host keys changed after system keys appeared:\nadvertised: %q\nserved:     %q", advertised, servedStrs)
 	}
 }

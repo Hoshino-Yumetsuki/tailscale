@@ -31,12 +31,41 @@ import (
 // running as root.
 var keyTypes = []string{"rsa", "ecdsa", "ed25519"}
 
+// testHookSystemHostKeyFile is systemHostKeyFile, replaceable by tests.
+var testHookSystemHostKeyFile = systemHostKeyFile
+
+// hostKeysMu guards hostKeysByRoot.
+var hostKeysMu sync.Mutex
+
+// hostKeysByRoot caches the host keys loaded by [getHostKeys], keyed by var
+// root.
+var hostKeysByRoot map[string][]ssh.Signer
+
 // getHostKeys returns the SSH host keys, using the system's OpenSSH keys when
 // they are readable (see systemHostKeyFile) and generating Tailscale-specific
 // keys as needed.
+//
+// The keys are loaded once per varRoot and then cached for the life of the
+// process. The same keys are both served to SSH clients and advertised to
+// peers in Hostinfo (via [getHostKeyPublicStrings]), but Hostinfo is only
+// recomputed occasionally. Re-reading the system keys on each call would mean
+// that if OpenSSH creates or regenerates its host keys while tailscaled is
+// running (as macOS does when sshd first starts), tailssh would start serving
+// keys that peers don't know about, breaking "tailscale ssh" to this node for
+// all peers until tailscaled restarted.
 func getHostKeys(varRoot string, logf logger.Logf) ([]ssh.Signer, error) {
+	hostKeysMu.Lock()
+	defer hostKeysMu.Unlock()
+	if keys, ok := hostKeysByRoot[varRoot]; ok {
+		return keys, nil
+	}
 	existing := getSystemHostKeys(logf)
-	return getTailscaleHostKeys(varRoot, existing)
+	keys, err := getTailscaleHostKeys(varRoot, existing)
+	if err != nil {
+		return nil, err
+	}
+	mak.Set(&hostKeysByRoot, varRoot, keys)
+	return keys, nil
 }
 
 // getHostKeyPublicStrings returns the SSH host key public key strings.
@@ -142,7 +171,7 @@ func hostKeyFileOrCreate(keyDir, typ string) ([]byte, error) {
 // read, keyed by type. It returns nil if there are none.
 func getSystemHostKeys(logf logger.Logf) (ret map[string]ssh.Signer) {
 	for _, typ := range keyTypes {
-		filename := systemHostKeyFile(typ)
+		filename := testHookSystemHostKeyFile(typ)
 		if filename == "" {
 			continue
 		}
