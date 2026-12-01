@@ -91,8 +91,6 @@ func protoPortRangesAllow(ranges views.Slice[tailcfg.ProtoPortRange], p packet.P
 			}
 		}
 	case ipproto.UDP:
-		// A range naming no protocol covers UDP, matching the set the packet
-		// filter uses for a [tailcfg.FilterRule] that names none.
 		for _, ppr := range ranges.All() {
 			if (ppr.Proto == 0 || ppr.Proto == int(ipproto.UDP)) &&
 				ppr.Ports.Contains(p.Dst.Port()) {

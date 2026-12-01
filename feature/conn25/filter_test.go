@@ -17,8 +17,8 @@ import (
 )
 
 func TestProtoPortRangesAllow(t *testing.T) {
-	// ppr builds the grant values a peer holds for an app.
-	ppr := func(ss ...string) views.Slice[tailcfg.ProtoPortRange] {
+	// pprs builds the grant values a peer holds for an app.
+	pprs := func(ss ...string) views.Slice[tailcfg.ProtoPortRange] {
 		var out []tailcfg.ProtoPortRange
 		for _, s := range ss {
 			var p tailcfg.ProtoPortRange
@@ -73,65 +73,65 @@ func TestProtoPortRangesAllow(t *testing.T) {
 		want       bool
 		wantReason string
 	}{
-		{"tcp-syn-match", ppr("tcp:443"), tcpSyn(443), true, connectorTCPReason},
-		{"tcp-syn-wrong-port", ppr("tcp:443"), tcpSyn(80), false, ""},
-		{"tcp-syn-wrong-proto", ppr("udp:443"), tcpSyn(443), false, ""},
-		{"tcp-syn-protoless", ppr("80"), tcpSyn(80), true, connectorTCPReason},
-		{"tcp-syn-wildcard", ppr("*"), tcpSyn(1), true, connectorTCPReason},
-		{"tcp-syn-any-port", ppr("tcp:*"), tcpSyn(9999), true, connectorTCPReason},
-		{"tcp-syn-range-first", ppr("tcp:80-90"), tcpSyn(80), true, connectorTCPReason},
-		{"tcp-syn-range-last", ppr("tcp:80-90"), tcpSyn(90), true, connectorTCPReason},
-		{"tcp-syn-range-low", ppr("tcp:80-90"), tcpSyn(79), false, ""},
-		{"tcp-syn-range-high", ppr("tcp:80-90"), tcpSyn(91), false, ""},
-		{"tcp-syn-empty-grant", ppr(), tcpSyn(443), false, ""},
-		{"tcp-syn-union-first", ppr("tcp:443", "udp:53"), tcpSyn(443), true, connectorTCPReason},
-		{"tcp-syn-union-neither", ppr("tcp:443", "udp:53"), tcpSyn(53), false, ""},
+		{"tcp-syn-match", pprs("tcp:443"), tcpSyn(443), true, connectorTCPReason},
+		{"tcp-syn-wrong-port", pprs("tcp:443"), tcpSyn(80), false, ""},
+		{"tcp-syn-wrong-proto", pprs("udp:443"), tcpSyn(443), false, ""},
+		{"tcp-syn-protoless", pprs("80"), tcpSyn(80), true, connectorTCPReason},
+		{"tcp-syn-wildcard", pprs("*"), tcpSyn(1), true, connectorTCPReason},
+		{"tcp-syn-any-port", pprs("tcp:*"), tcpSyn(9999), true, connectorTCPReason},
+		{"tcp-syn-range-first", pprs("tcp:80-90"), tcpSyn(80), true, connectorTCPReason},
+		{"tcp-syn-range-last", pprs("tcp:80-90"), tcpSyn(90), true, connectorTCPReason},
+		{"tcp-syn-range-low", pprs("tcp:80-90"), tcpSyn(79), false, ""},
+		{"tcp-syn-range-high", pprs("tcp:80-90"), tcpSyn(91), false, ""},
+		{"tcp-syn-empty-grant", pprs(), tcpSyn(443), false, ""},
+		{"tcp-syn-union-first", pprs("tcp:443", "udp:53"), tcpSyn(443), true, connectorTCPReason},
+		{"tcp-syn-union-neither", pprs("tcp:443", "udp:53"), tcpSyn(53), false, ""},
 
 		// Unlike RunIn, a packet that is not a lone SYN is held to the grant
 		// too. Every packet of a session carries the app's port, so the ones
 		// continuing a permitted session still pass...
-		{"tcp-ack-granted-port", ppr("tcp:443"), tcp(443, packet.TCPAck), true, connectorTCPReason},
-		{"tcp-fin-granted-port", ppr("tcp:443"), tcp(443, packet.TCPFin), true, connectorTCPReason},
-		{"tcp-rst-granted-port", ppr("tcp:443"), tcp(443, packet.TCPRst), true, connectorTCPReason},
+		{"tcp-ack-granted-port", pprs("tcp:443"), tcp(443, packet.TCPAck), true, connectorTCPReason},
+		{"tcp-fin-granted-port", pprs("tcp:443"), tcp(443, packet.TCPFin), true, connectorTCPReason},
+		{"tcp-rst-granted-port", pprs("tcp:443"), tcp(443, packet.TCPRst), true, connectorTCPReason},
 		// ...while one aimed at a port the grant does not name does not, so a
 		// peer cannot ACK-scan the app around the grant.
-		{"tcp-ack-ungranted-port", ppr("tcp:443"), tcp(22, packet.TCPAck), false, ""},
-		{"tcp-ack-empty-grant", ppr(), tcp(22, packet.TCPAck), false, ""},
-		{"tcp-syn-ack-ungranted-port", ppr("tcp:443"), tcp(22, packet.TCPSynAck), false, ""},
-		{"tcp-rst-ungranted-port", ppr("tcp:443"), tcp(22, packet.TCPRst), false, ""},
+		{"tcp-ack-ungranted-port", pprs("tcp:443"), tcp(22, packet.TCPAck), false, ""},
+		{"tcp-ack-empty-grant", pprs(), tcp(22, packet.TCPAck), false, ""},
+		{"tcp-syn-ack-ungranted-port", pprs("tcp:443"), tcp(22, packet.TCPSynAck), false, ""},
+		{"tcp-rst-ungranted-port", pprs("tcp:443"), tcp(22, packet.TCPRst), false, ""},
 
-		{"udp-match", ppr("udp:53"), udp(53), true, connectorPortReason},
-		{"udp-wrong-port", ppr("udp:53"), udp(54), false, ""},
-		{"udp-protoless", ppr("80"), udp(80), true, connectorPortReason},
-		{"udp-empty-grant", ppr(), udp(53), false, ""},
-		{"udp-protoless-allowed", ppr("9"), udp(9), true, connectorPortReason},
+		{"udp-match", pprs("udp:53"), udp(53), true, connectorPortReason},
+		{"udp-wrong-port", pprs("udp:53"), udp(54), false, ""},
+		{"udp-protoless", pprs("80"), udp(80), true, connectorPortReason},
+		{"udp-empty-grant", pprs(), udp(53), false, ""},
+		{"udp-protoless-allowed", pprs("9"), udp(9), true, connectorPortReason},
 
 		// Any grant at all permits ICMP, since ICMP carries no port for a
 		// grant to name, and an empty grant permits none of it. The ICMP type
 		// does not enter into it either way: unlike RunIn, responses and
 		// errors are not admitted around the grant, there being no return
 		// traffic on this path for that to serve.
-		{"icmp4-request-with-grant", ppr("tcp:443"), icmp4(packet.ICMP4EchoRequest), true, connectorICMPReason},
-		{"icmp4-echo-reply-with-grant", ppr("tcp:443"), icmp4(packet.ICMP4EchoReply), true, connectorICMPReason},
-		{"icmp4-unreachable-with-grant", ppr("tcp:443"), icmp4(packet.ICMP4Unreachable), true, connectorICMPReason},
-		{"icmp4-request-empty-grant", ppr(), icmp4(packet.ICMP4EchoRequest), false, ""},
-		{"icmp4-echo-reply-empty-grant", ppr(), icmp4(packet.ICMP4EchoReply), false, ""},
-		{"icmp4-unreachable-empty-grant", ppr(), icmp4(packet.ICMP4Unreachable), false, ""},
+		{"icmp4-request-with-grant", pprs("tcp:443"), icmp4(packet.ICMP4EchoRequest), true, connectorICMPReason},
+		{"icmp4-echo-reply-with-grant", pprs("tcp:443"), icmp4(packet.ICMP4EchoReply), true, connectorICMPReason},
+		{"icmp4-unreachable-with-grant", pprs("tcp:443"), icmp4(packet.ICMP4Unreachable), true, connectorICMPReason},
+		{"icmp4-request-empty-grant", pprs(), icmp4(packet.ICMP4EchoRequest), false, ""},
+		{"icmp4-echo-reply-empty-grant", pprs(), icmp4(packet.ICMP4EchoReply), false, ""},
+		{"icmp4-unreachable-empty-grant", pprs(), icmp4(packet.ICMP4Unreachable), false, ""},
 		// An ICMP protocol that disagrees with the packet's IP version is
 		// refused rather than falling through to the default case.
-		{"icmp6-on-ipv4", ppr("*"), pkt(4, ipproto.ICMPv6, 0, 0), false, ""},
-		{"icmp4-on-ipv6", ppr("*"), pkt(6, ipproto.ICMPv4, 0, 0), false, ""},
+		{"icmp6-on-ipv4", pprs("*"), pkt(4, ipproto.ICMPv6, 0, 0), false, ""},
+		{"icmp4-on-ipv6", pprs("*"), pkt(6, ipproto.ICMPv4, 0, 0), false, ""},
 
 		// Only the protocols the datapath can map to a transit IP are answered
 		// for, so no grant permits anything else however it is written.
-		{"sctp-granted-by-number", ppr("132:9"), sctp(9), false, ""},
-		{"sctp-protoless-grant", ppr("9"), sctp(9), false, ""},
-		{"gre-granted-by-number", ppr("47:*"), pkt(4, gre, 0, 0), false, ""},
-		{"gre-wildcard-grant", ppr("*"), pkt(4, gre, 0, 0), false, ""},
-		{"tsmp-granted-by-number", ppr("99:*"), pkt(4, ipproto.TSMP, 0, 0), false, ""},
-		{"tsmp-wildcard-grant", ppr("*"), pkt(4, ipproto.TSMP, 0, 0), false, ""},
-		{"tsmp-ipv6", ppr("*"), pkt(6, ipproto.TSMP, 0, 0), false, ""},
-		{"tsmp-empty-grant", ppr(), pkt(4, ipproto.TSMP, 0, 0), false, ""},
+		{"sctp-granted-by-number", pprs("132:9"), sctp(9), false, ""},
+		{"sctp-protoless-grant", pprs("9"), sctp(9), false, ""},
+		{"gre-granted-by-number", pprs("47:*"), pkt(4, gre, 0, 0), false, ""},
+		{"gre-wildcard-grant", pprs("*"), pkt(4, gre, 0, 0), false, ""},
+		{"tsmp-granted-by-number", pprs("99:*"), pkt(4, ipproto.TSMP, 0, 0), false, ""},
+		{"tsmp-wildcard-grant", pprs("*"), pkt(4, ipproto.TSMP, 0, 0), false, ""},
+		{"tsmp-ipv6", pprs("*"), pkt(6, ipproto.TSMP, 0, 0), false, ""},
+		{"tsmp-empty-grant", pprs(), pkt(4, ipproto.TSMP, 0, 0), false, ""},
 	}
 
 	for _, tt := range tests {
