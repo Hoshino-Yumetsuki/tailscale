@@ -79,8 +79,7 @@ func protoPortRangesAllow(ranges views.Slice[tailcfg.ProtoPortRange], p packet.P
 		// transit pool, so there is no return traffic to make room for here:
 		// every TCP packet this hook sees travels peer -> transit IP, and the
 		// datapath rewrites only addresses, never ports, so its destination
-		// port is the app's port for the whole session rather than just at
-		// the SYN. Holding every packet to the grant therefore costs nothing.
+		// port is the app's port for the whole session.
 		// Exempting non-SYNs, on the other hand, would let a peer reach a
 		// port the grant does not name, since what is admitted here is then
 		// DNATed on to the app: an ACK scan of it, with a flow installed.
